@@ -1,0 +1,139 @@
+import { useRef, useState } from 'react'
+import { backupText, readBackup } from '../data'
+import { useStore } from '../store'
+import { DEFAULTS, on, ROLES, SWATCHES, THEMES, type Role } from '../theme'
+import type { Data } from '../types'
+import { Icon } from '../ui'
+
+export function Settings() {
+  return (
+    <>
+      <Names kind="people" title="Team members" add="Add team member" none="Add the people you work with to assign items and see who to talk to." />
+      <Names kind="cats" title="Categories" add="Add category" none="Add a category to sort your work items." />
+      <Colours />
+      <Backup />
+      <p className="sub">Work journal {__APP_VERSION__}</p>
+    </>
+  )
+}
+
+function Names(p: { kind: 'people' | 'cats'; title: string; add: string; none: string }) {
+  const { data, setEdit } = useStore()
+  return (
+    <section>
+      <div className="titlebar">
+        <h2>{p.title}</h2>
+        <button type="button" className="btn" aria-label={p.add} onClick={() => setEdit({ kind: p.kind })}>Add</button>
+      </div>
+      <div className="names">
+        {data[p.kind].map((n) => <button key={n.id} type="button" className="plain" aria-label={'Edit ' + n.name} onClick={() => setEdit({ kind: p.kind, id: n.id })}>{n.name}</button>)}
+      </div>
+      {!data[p.kind].length && <p className="empty">{p.none}</p>}
+    </section>
+  )
+}
+
+function Colours() {
+  const { data, update } = useStore()
+  const [open, setOpen] = useState<Role | null>(null)
+  const now = { ...DEFAULTS, ...data.colors }
+  const set = (key: Role, c: string) => update('colors', (all) => ({ ...all, [key]: c.toUpperCase() }))
+  return (
+    <section>
+      <div className="titlebar">
+        <h2>Colours</h2>
+        <button type="button" className="plain" onClick={() => update('colors', () => ({}))}>Reset</button>
+      </div>
+      <div className="themes" role="group" aria-label="Ready-made themes">
+        {THEMES.map((t) => {
+          const c = { ...DEFAULTS, ...t.colors }
+          return (
+            <button key={t.name} type="button" aria-pressed={ROLES.every((r) => c[r.key] === now[r.key])} onClick={() => update('colors', () => t.colors)}>
+              <span aria-hidden="true" style={{ background: c.page, borderTopColor: c.head }}><i style={{ background: c.iowe }} /><i style={{ background: c.done }} /></span>
+              {t.name}
+            </button>
+          )
+        })}
+      </div>
+      <div className="roles">
+        {ROLES.map((r) => (
+          <div key={r.key}>
+            <button type="button" className="role" aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? null : r.key)}>
+              <span><span className="text">{r.name}</span><span className="sub">{r.about}</span></span>
+              <i aria-hidden="true" style={{ background: now[r.key] }} />
+            </button>
+            {open === r.key && (
+              <div className="picker">
+                <div className="seven">
+                  {SWATCHES.map(([c, name]) => (
+                    <button key={c} type="button" aria-label={`${r.name}: ${name}`} aria-pressed={c === now[r.key]} style={{ background: c, color: on(c) }} onClick={() => set(r.key, c)}>
+                      {c === now[r.key] && <Icon name="check" />}
+                    </button>
+                  ))}
+                </div>
+                <label className="custom">Any other colour<input type="color" value={now[r.key].toLowerCase()} onChange={(e) => set(r.key, e.target.value)} /></label>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Backup() {
+  const { data, now, replaceAll } = useStore()
+  const input = useRef<HTMLInputElement>(null)
+  const [found, setFound] = useState<Data | null>(null)
+  const [message, setMessage] = useState('')
+
+  async function save() {
+    const file = new File([backupText(data)], `work-journal-${now}.json`, { type: 'application/json' })
+    // On iPhone the share sheet offers Save to Files; elsewhere the file downloads.
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] })
+        return
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+      }
+    }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(file)
+    a.download = file.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+  }
+  async function read(file: File | undefined) {
+    if (!file) return
+    setMessage('')
+    setFound(null)
+    try {
+      setFound(readBackup(await file.text()))
+    } catch {
+      setMessage('That file isn’t a work journal backup, or it is damaged. Nothing was changed.')
+    }
+    input.current!.value = ''
+  }
+  return (
+    <section>
+      <h2>Backup</h2>
+      <p>Everything is kept only on this device. Save a backup now and then, and before you clear Safari’s data or change phones.</p>
+      <div className="bar">
+        <button type="button" className="btn" onClick={save}>Save a backup</button>
+        <button type="button" className="plain" onClick={() => input.current!.click()}>Restore</button>
+        <input ref={input} type="file" accept=".json,application/json" aria-label="Backup file" hidden onChange={(e) => read(e.target.files?.[0])} />
+      </div>
+      {found && (
+        <div className="confirm" role="alert">
+          <p>This backup has {found.items.length} work items, {found.team.length} team items, {found.habits.length} habits and {Object.keys(found.notes).length} journal days. Restoring it replaces everything in the app now.</p>
+          <div className="bar">
+            <button type="button" className="btn" onClick={() => { replaceAll(found); setFound(null); setMessage('Backup restored.') }}>Replace everything</button>
+            <button type="button" className="plain" onClick={() => setFound(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {message && <p role="status">{message}</p>}
+    </section>
+  )
+}
