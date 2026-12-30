@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as db from './db'
-import { newId, starter } from './data'
+import { newId, starter, validRecord } from './data'
 import { today } from './dates'
+import { allDirty, applyRows, markSending, markSent, toRows, track, type Track } from './records'
+import { checkProject, connect, SignedOut, signIn, type Account } from './sync'
 import { applyTheme } from './theme'
 import type { Data, Edit, ListKey, Tab } from './types'
 
 interface Toast { text: string; undo: () => void }
+interface SyncInfo { account: Account | null; busy: boolean; error: string; waiting: number }
 interface Store {
   data: Data
   now: string
@@ -22,6 +25,11 @@ interface Store {
   replaceAll: (d: Data) => void
   toast: Toast | null
   notSaved: boolean
+  sync: SyncInfo
+  syncNow: () => Promise<void>
+  /** Throws with a message to show when the details are wrong. */
+  startSync: (url: string, key: string, email: string, password: string) => Promise<void>
+  stopSync: () => void
 }
 const Ctx = createContext<Store | null>(null)
 export function useStore(): Store {
@@ -40,19 +48,121 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [edit, setEdit] = useState<Edit | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
 
-  const commit = useCallback((part: Partial<Data>) => {
-    latest.current = { ...latest.current!, ...part }
-    setData(latest.current)
-    db.save(part).then(() => setNotSaved(false), () => setNotSaved(true))
+  const tracked = useRef<Track>({ times: {}, dirty: {}, seen: {} })
+  const account = useRef<Account | null>(null)
+  const [info, setInfo] = useState<SyncInfo>({ account: null, busy: false, error: '', waiting: 0 })
+  const show = useCallback((change: Partial<SyncInfo> = {}) => {
+    setInfo((was) => ({ ...was, ...change, account: account.current, waiting: account.current?.auth ? Object.keys(tracked.current.dirty).length : 0 }))
   }, [])
+
+  const write = useCallback(
+    (part: Partial<db.Saved>) =>
+      db.save(part).then(
+        () => {
+          setNotSaved(false)
+          db.announce()
+        },
+        () => setNotSaved(true),
+      ),
+    [],
+  )
+  /** A change made on this device. The data and the note of what changed are saved together. */
+  const commit = useCallback((part: Partial<Data>) => {
+    commits.current++
+    const before = latest.current!
+    const after = { ...before, ...part }
+    tracked.current = track(tracked.current, before, after, Date.now())
+    latest.current = after
+    setData(after)
+    void write({ ...part, track: tracked.current })
+    show()
+  }, [write, show])
+
+  const running = useRef(false)
+  const commits = useRef(0)
+  const reload = useRef(() => {})
+  const stale = useRef(false)
+  const runSync = useCallback(async () => {
+    if (running.current || !account.current?.auth) return
+    running.current = true
+    show({ busy: true })
+    const setAccount = (change: Partial<Account>) => {
+      account.current = { ...account.current!, ...change }
+      return write({ account: account.current })
+    }
+    try {
+      const user = account.current.auth.userId
+      const still = () => account.current?.auth?.userId === user // not signed out meanwhile
+      const server = connect(account.current, async (a) => {
+        if (still()) await setAccount({ auth: a.auth })
+      })
+      const { rows, cursor } = await server.pull()
+      if (!still()) return
+      const got = applyRows(tracked.current, latest.current!, rows, Date.now(), validRecord)
+      tracked.current = got.track
+      latest.current = got.data
+      if (got.changed) setData(got.data)
+      await write({ ...(got.changed ? got.data : {}), track: got.track, account: (account.current = { ...account.current!, cursor }) })
+      const out = toRows(tracked.current, latest.current!)
+      for (let i = 0; i < out.length; i += 200) {
+        const some = out.slice(i, i + 200)
+        tracked.current = markSending(tracked.current, some)
+        await write({ track: tracked.current })
+        await server.push(some)
+        if (!still()) return
+        tracked.current = markSent(tracked.current, some)
+        await write({ track: tracked.current })
+      }
+      await setAccount({ lastSync: Date.now() })
+      show({ error: '' })
+    } catch (e) {
+      if (e instanceof SignedOut && account.current) await setAccount({ auth: undefined })
+      show({ error: e instanceof Error ? e.message : String(e) })
+    } finally {
+      running.current = false
+      show({ busy: false })
+      if (stale.current) reload.current()
+    }
+  }, [write, show])
+  /** Only one open tab syncs at a time, because each sign-in token can be renewed only once. */
+  const syncNow = useCallback(async () => {
+    if (!account.current?.auth) return
+    if (navigator.locks) await navigator.locks.request('work-journal-sync', { ifAvailable: true }, async (lock) => { if (lock) await runSync() })
+    else await runSync()
+  }, [runSync])
+
+  // Sync a moment after a change, when the app opens or comes back, when signal returns, and every minute.
+  const signedIn = !!info.account?.auth
+  useEffect(() => {
+    if (!signedIn) return
+    const soon = () => document.visibilityState === 'visible' && void syncNow()
+    soon()
+    const timer = setInterval(soon, 60000)
+    window.addEventListener('online', soon)
+    document.addEventListener('visibilitychange', soon)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', soon)
+      document.removeEventListener('visibilitychange', soon)
+    }
+  }, [signedIn, syncNow])
+  useEffect(() => {
+    if (!signedIn || !info.waiting) return
+    const timer = setTimeout(() => void syncNow(), 2000)
+    return () => clearTimeout(timer)
+  }, [signedIn, info.waiting, data, syncNow])
 
   useEffect(() => {
     const first = starter(today())
     db.load().then(
-      (saved) => {
+      ({ track: t, account: a, ...saved }) => {
+        if (t) tracked.current = t
+        account.current = a ?? null
         latest.current = { ...first, ...saved }
         setData(latest.current)
-        if (!saved.habits) commit(first)
+        show()
+        // Starter data carries no change time, so anything from another device wins over it.
+        if (!saved.habits) void write({ ...first, track: tracked.current })
         navigator.storage?.persist?.().catch(() => {})
       },
       () => {
@@ -61,7 +171,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setNotSaved(true)
       },
     )
-  }, [commit])
+  }, [write, show])
+
+  // Another tab saved something: take it in, unless this tab is mid-sync or changes something meanwhile.
+  useEffect(() => {
+    reload.current = () => {
+      stale.current = running.current
+      if (running.current) return
+      const at = commits.current
+      db.load().then(({ track: t, account: a, ...saved }) => {
+        if (!saved.habits) return
+        if (running.current || commits.current !== at) return reload.current()
+        tracked.current = t ?? tracked.current
+        account.current = a ?? null
+        latest.current = { ...latest.current!, ...saved }
+        setData(latest.current)
+        show()
+      }, () => {})
+    }
+    return db.onOtherTab(() => reload.current())
+  }, [show])
 
   // The app can stay open for days: move on at midnight, or when it comes back to the front.
   useEffect(() => {
@@ -94,7 +223,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const update: Store['update'] = (key, fn) => commit({ [key]: fn(latest.current![key]) } as Partial<Data>)
     const list = (key: ListKey, fn: (v: { id: string }[]) => { id: string }[]) => commit({ [key]: fn(latest.current![key]) } as Partial<Data>)
     return {
-      data, now, date, setDate, tab, edit, setEdit, toast, notSaved, update,
+      data, now, date, setDate, tab, edit, setEdit, toast, notSaved, update, sync: info, syncNow,
+      startSync: async (url, key, email, password) => {
+        const next = await signIn(checkProject(url, key), email.trim(), password)
+        const was = account.current
+        if (was?.url !== next.url || was.email !== next.email) tracked.current = { ...tracked.current, seen: {} }
+        account.current = next
+        tracked.current = allDirty(tracked.current, latest.current!)
+        await write({ account: next, track: tracked.current })
+        show({ error: '' })
+      },
+      stopSync: () => {
+        const { url, key, email } = account.current!
+        account.current = { url, key, email }
+        void write({ account: account.current })
+        show({ error: '' })
+      },
       setTab: (t) => {
         setTabState(t)
         window.scrollTo(0, 0)
@@ -118,7 +262,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setToast(null)
       },
     }
-  }, [data, now, date, tab, edit, toast, notSaved, commit])
+  }, [data, now, date, tab, edit, toast, notSaved, info, commit, write, show, syncNow])
 
   return store && <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }

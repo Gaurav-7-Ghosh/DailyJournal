@@ -147,3 +147,7 @@ dialog form { display: grid; gap: 14px; }
 .toast { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 70px); z-index: 3; align-self: center; width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 6px; background: var(--ink); color: var(--page); }
 .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast button { height: 44px; padding: 0 12px; font-weight: 700; text-decoration: underline; }
+
+a { color: inherit; }
+.syncform { display: grid; gap: 12px; margin-top: 12px; }
+.error { margin-top: 8px; padding: 10px 12px; border-radius: 4px; background: var(--iowe); color: var(--onIowe); }

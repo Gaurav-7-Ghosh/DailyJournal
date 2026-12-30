@@ -1,4 +1,4 @@
-import { isHex, ROLES } from './theme'
+import { isHex, ROLES } from './theme.ts'
 import type { Data } from './types'
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -27,6 +27,17 @@ const CHECK: Record<string, (r: Rec) => boolean> = {
   goals: (r) => str(r.text) && str(r.month) && /^\d{4}-\d{2}$/.test(r.month) && Number.isInteger(r.steps) && Number.isInteger(r.total) && (r.total as number) > 0 && (r.total as number) <= 50,
   people: (r) => str(r.name),
   cats: (r) => str(r.name),
+}
+
+/** Whether a record from another device is one this version understands. `data` is undefined for a deletion. */
+export function validRecord(store: string, id: string, data: unknown): boolean {
+  if (store === 'notes') return day(id) && (data === undefined || str(data))
+  if (store === 'ticks') return /^.+\/\d{4}-\d{2}-\d{2}$/.test(id) && (data === undefined || data === true)
+  if (store === 'settings') return id === 'colors' && typeof data === 'object' && !!data && Object.values(data).every(isHex)
+  if (!Object.hasOwn(CHECK, store)) return false
+  if (data === undefined) return true
+  if (typeof data !== 'object' || !data || (data as Rec).id !== id) return false
+  return CHECK[store](store === 'habits' ? { ...data, done: [] } : (data as Rec))
 }
 
 /** Reads a backup file, or throws when any part of it isn't one of ours. */

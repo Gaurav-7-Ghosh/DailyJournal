@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
+import { startFakeSupabase } from './fake-supabase.mjs'
 
 const shots = 'screenshots'
 mkdirSync(shots, { recursive: true })
@@ -158,6 +159,87 @@ await step('12 next morning', async () => {
   await page.getByText('Thursday').waitFor()
   await page.getByRole('heading', { name: 'Accomplished 0' }).waitFor()
 })
+
+const fake = startFakeSupabase(4180, { 'me@example.com': 'secret-pass' })
+// A row from another app in the same project must be left alone.
+fake.rows.set('other', { user_id: 'u-me@example.com', store: 'entries', id: 'x', data: {}, deleted: false, modified: 1, synced_at: '2027-01-01T00:00:00.000Z' })
+const signIn = async (p, password) => {
+  await p.getByRole('button', { name: 'Settings', exact: true }).click()
+  await p.getByLabel('Project URL').fill('http://localhost:4180')
+  await p.getByLabel('Publishable key').fill('sb_publishable_test')
+  await p.getByLabel('Email').fill('me@example.com')
+  await p.getByLabel('Password').fill(password)
+  await p.getByRole('button', { name: 'Sign in and sync' }).click()
+}
+const mac = await (await browser.newContext({ viewport: { width: 1200, height: 800 }, timezoneId: 'Asia/Kolkata', locale: 'en-GB' })).newPage()
+mac.setDefaultTimeout(8000)
+await mac.route('https://fonts.g*/**', (r) => r.abort())
+mac.on('pageerror', (e) => failed.push(e.message))
+await mac.clock.setFixedTime(new Date('2027-01-07T09:00:00+05:30'))
+const nowSync = async (p) => {
+  await p.getByRole('navigation').getByRole('button', { name: 'Day' }).click()
+  await p.getByRole('button', { name: 'Settings', exact: true }).click()
+  await p.getByRole('button', { name: 'Sync now' }).click()
+  await p.getByText(/Last synced [^.]*\.$/).waitFor()
+  await p.getByRole('navigation').getByRole('button', { name: 'Day' }).click()
+}
+await step('13 sync sign in', async () => {
+  await signIn(page, 'wrong')
+  await page.getByText('Invalid login credentials').waitFor()
+  await page.getByLabel('Password').fill('secret-pass')
+  await button('Sign in and sync').click()
+  await page.getByText(/Last synced [^.]*\.$/).waitFor()
+})
+await step('14 second device gets everything', async () => {
+  await mac.goto('http://localhost:4179/')
+  await signIn(mac, 'secret-pass')
+  await mac.getByRole('button', { name: 'Edit Asha' }).waitFor()
+  await mac.getByRole('navigation').getByRole('button', { name: 'Day' }).click()
+  await mac.getByText('Confirm the on-call rota').waitFor()
+  await mac.screenshot({ path: `${shots}/14-mac.png` })
+  assert.equal(fake.rows.get('other').modified, 1)
+})
+await step('15 changes travel both ways', async () => {
+  await mac.getByLabel('Confirm the on-call rota, done').check()
+  await nowSync(mac)
+  await tab('Day')
+  await addItem('Added on the phone')
+  fake.expire() // the phone must renew its sign-in
+  await nowSync(page)
+  await page.getByRole('heading', { name: 'Accomplished 1' }).waitFor()
+  await nowSync(mac)
+  await mac.getByText('Added on the phone').waitFor()
+})
+await step('16 offline then back', async () => {
+  await ctx.setOffline(true)
+  await addItem('Written with no signal')
+  await button('Settings').click()
+  await button('Sync now').click()
+  await page.getByText('Offline. Changes will sync').waitFor()
+  await ctx.setOffline(false)
+  await nowSync(page)
+  await nowSync(mac)
+  await mac.getByText('Written with no signal').waitFor()
+})
+await step('17 two tabs do not overwrite each other', async () => {
+  const other = await mac.context().newPage()
+  await other.route('https://fonts.g*/**', (r) => r.abort())
+  await other.clock.setFixedTime(new Date('2027-01-07T09:00:00+05:30'))
+  await other.goto('http://localhost:4179/')
+  await other.getByRole('button', { name: 'Add', exact: true }).click()
+  await other.getByPlaceholder('What needs doing?').fill('From the second tab')
+  await other.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await mac.getByText('From the second tab').waitFor()
+  await other.close()
+})
+await step('18 sign out keeps entries', async () => {
+  await button('Settings').click()
+  await button('Sign out').click()
+  await page.getByLabel('Project URL').waitFor()
+  await tab('Day')
+  await page.getByText('Written with no signal').waitFor()
+})
+fake.close()
 await browser.close()
 await server.close()
 if (failed.length) {

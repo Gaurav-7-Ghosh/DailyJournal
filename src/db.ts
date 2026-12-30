@@ -1,5 +1,10 @@
 // IndexedDB, one record per collection. Everything stays on the device.
+import type { Track } from './records'
+import type { Account } from './sync'
 import type { Data } from './types'
+
+/** What is stored: the data, plus what sync needs to remember on this device. */
+export interface Saved extends Data { track: Track; account: Account | null }
 
 const STORE = 'data'
 let dbPromise: Promise<IDBDatabase> | null = null
@@ -14,7 +19,7 @@ function open(): Promise<IDBDatabase> {
   return dbPromise
 }
 
-export async function load(): Promise<Partial<Data>> {
+export async function load(): Promise<Partial<Saved>> {
   const db = await open()
   return new Promise((resolve, reject) => {
     const s = db.transaction(STORE).objectStore(STORE)
@@ -26,7 +31,7 @@ export async function load(): Promise<Partial<Data>> {
 }
 
 /** Writes all the given collections, or none of them. */
-export async function save(part: Partial<Data>): Promise<void> {
+export async function save(part: Partial<Saved>): Promise<void> {
   const db = await open()
   return new Promise((resolve, reject) => {
     const t = db.transaction(STORE, 'readwrite')
@@ -34,4 +39,12 @@ export async function save(part: Partial<Data>): Promise<void> {
     t.oncomplete = () => resolve()
     t.onerror = t.onabort = () => reject(t.error)
   })
+}
+
+/** Tells the app's other open tabs that something was saved, so they don't write old data over it. */
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('work-journal')
+export const announce = () => channel?.postMessage('saved')
+export function onOtherTab(fn: () => void): () => void {
+  channel?.addEventListener('message', fn)
+  return () => channel?.removeEventListener('message', fn)
 }

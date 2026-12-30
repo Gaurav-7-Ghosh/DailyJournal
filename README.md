@@ -1,13 +1,13 @@
 # Work journal
 
-A daily work planner, journal and habit tracker for the iPhone. It runs in the browser, installs to the Home Screen and works offline. Everything is stored on the device in IndexedDB; nothing is sent anywhere.
+A daily work planner, journal and habit tracker for the iPhone. It runs in the browser, installs to the Home Screen and works offline. Everything is stored on the device in IndexedDB. Optional [sync](docs/SYNC.md) keeps your devices in step through your own free Supabase project; without it, nothing you enter leaves the device.
 
 - **Day**: pending work by category and who to talk to. Unfinished items carry over, and ticking one moves it to Accomplished.
 - **Team**: what each team member is working on, and who owes the next update.
 - **Habits**: daily ticks, viewed by week or month, with past months.
 - **Journal**: a page for each day, next to who to talk to.
 - **Month**: calendar of events, plans and work, and goals for the month.
-- **Settings**: team members, categories, colours, and backup and restore.
+- **Settings**: team members, categories, colours, sync, and backup and restore.
 
 ## Run it
 
@@ -15,7 +15,7 @@ A daily work planner, journal and habit tracker for the iPhone. It runs in the b
 npm install
 npm run dev        # http://localhost:5173
 npm run typecheck
-npm test           # dates, streaks and colour contrast
+npm test           # dates, colour contrast and sync merging
 npm run build      # dist/: one self-contained index.html, plus manifest, icons and service worker
 npm run smoke      # click-through at iPhone size against the build (needs Playwright's Chromium)
 ```
@@ -38,6 +38,8 @@ src/
   data.ts     starter data and backup files
   dates.ts    'YYYY-MM-DD' date helpers and habit streaks
   theme.ts    the ten colours a person can set, and the shades worked out from them
+  records.ts  splits data into records for sync, and merges other devices' changes
+  sync.ts     Supabase sign-in, pull and push
   store.tsx   React context: state in memory, written to IndexedDB on every change
   Editor.tsx  the add and edit sheet for every kind of record
   screens/    Day, Team, Habits, Journal, Month, Settings
