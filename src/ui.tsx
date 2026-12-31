@@ -6,6 +6,7 @@ const PATHS = {
   Habits: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.500l3 3 5-6',
   Journal: 'M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.500 8h7M8.500 12h7',
   Month: 'M4 5.500h16V20H4zM4 10h16M8.500 3v4M15.500 3v4',
+  Lists: 'M10 6.500h10M10 17.500h10M3.500 6.500l1.500 1.500 2.500-3M3.500 17.500l1.500 1.500 2.500-3',
   Settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
@@ -24,7 +25,7 @@ export const Icon = ({ name, size = 22 }: { name: IconName; size?: number }) => 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>
 
 /** A row with a tick box and text that opens the editor. */
-export function TickRow(p: { done: boolean; onTick: () => void; text: string; sub: ReactNode; onOpen: () => void; className?: string }) {
+export function TickRow(p: { done: boolean; onTick: () => void; text: string; sub?: ReactNode; onOpen: () => void; className?: string }) {
   return (
     <div className={'row ' + (p.className ?? '')}>
       <label className="tick">
@@ -32,7 +33,7 @@ export function TickRow(p: { done: boolean; onTick: () => void; text: string; su
       </label>
       <button type="button" className="rowtext" onClick={p.onOpen}>
         <span className="text">{p.text}</span>
-        <span className="sub">{p.sub}</span>
+        {p.sub && <span className="sub">{p.sub}</span>}
       </button>
     </div>
   )

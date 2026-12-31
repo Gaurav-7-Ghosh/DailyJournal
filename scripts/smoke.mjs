@@ -132,6 +132,46 @@ await step('09 colours', async () => {
   await button('Header: Plum').click()
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('header')).backgroundColor), 'rgb(107, 84, 104)')
 })
+await step('09b lists', async () => {
+  await tab('Lists')
+  const add = page.getByLabel('Add to Groceries')
+  for (const x of ['Milk', 'Rice', 'Onions']) {
+    await add.fill(x)
+    await add.press('Enter')
+  }
+  await page.getByText('3 to do, every Saturday').waitFor()
+  await page.getByLabel('Milk, done').check()
+  await page.getByRole('heading', { name: 'Done 1' }).waitFor()
+  await button('Clear done').click()
+  await page.getByText('Milk').waitFor({ state: 'detached' })
+  await button('Undo').click()
+  await page.getByLabel('Milk, done').waitFor()
+  await button('New list').click()
+  await page.getByPlaceholder('What is the list for?').fill('Pharmacy')
+  await save()
+  await page.getByLabel('Add to Pharmacy').fill('Plasters')
+  await button('Add').click()
+  await button('Edit list Pharmacy').click()
+  await button('Delete').click()
+  await page.getByText('Plasters').waitFor({ state: 'detached' })
+  await button('Undo').click()
+  await button('Pharmacy 1').click()
+  await button('Plasters').click()
+  await page.getByRole('dialog').getByRole('combobox').selectOption({ label: 'To look into' })
+  await save()
+  await button('To look into 1').waitFor()
+  await button('Groceries 2').click()
+})
+await step('09c list on its day', async () => {
+  await tab('Day')
+  assert.equal(await page.getByText('2 on the list').count(), 0)
+  await button('Saturday 9').click()
+  await page.screenshot({ path: `${shots}/09c-saturday.png` })
+  await button('Groceries 2 on the list', false).click()
+  await page.getByText('2 to do, every Saturday').waitFor()
+  await tab('Day')
+  await button('Today').click()
+})
 let backup = ''
 await step('10 kept after reload', async () => {
   await page.reload()
@@ -231,6 +271,29 @@ await step('17 two tabs do not overwrite each other', async () => {
   await other.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
   await mac.getByText('From the second tab').waitFor()
   await other.close()
+})
+await step('17b updating from a version without lists keeps entries and fetches lists', async () => {
+  await mac.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open('work-journal', 1)
+    req.onsuccess = () => {
+      const t = req.result.transaction('data', 'readwrite')
+      const s = t.objectStore('data')
+      s.delete('lists')
+      s.delete('entries')
+      s.get('track').onsuccess = (e) => {
+        const track = e.target.result
+        for (const k of Object.keys(track.times)) if (/^(lists|entries)\//.test(k)) delete track.times[k]
+        s.put(track, 'track')
+      }
+      t.oncomplete = resolve
+      t.onerror = reject
+    }
+  }))
+  await mac.reload()
+  await mac.getByText('From the second tab').waitFor()
+  await mac.getByRole('navigation').getByRole('button', { name: 'Lists' }).click()
+  await mac.getByText('Onions').waitFor()
+  await mac.getByRole('button', { name: 'Pharmacy' }).waitFor()
 })
 await step('18 sign out keeps entries', async () => {
   await button('Settings').click()

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { monthName, monthOf } from './dates'
+import { newId } from './data'
+import { DAYS, monthName, monthOf } from './dates'
 import { useStore } from './store'
 import type { Edit, ListKey } from './types'
 import { Icon } from './ui'
 
-const NAMES: Record<ListKey, string> = { items: 'work item', team: 'team item', events: 'event or plan', habits: 'habit', goals: 'goal', people: 'team member', cats: 'category' }
-const HINTS: Record<ListKey, string> = { items: 'What needs doing?', team: 'What are they working on?', events: 'What is happening?', habits: 'What will you do every day?', goals: 'What do you want to finish?', people: 'Name', cats: 'Name' }
+const NAMES: Record<ListKey, string> = { items: 'work item', team: 'team item', events: 'event or plan', habits: 'habit', goals: 'goal', lists: 'list', entries: 'list item', people: 'team member', cats: 'category' }
+const HINTS: Record<ListKey, string> = { items: 'What needs doing?', team: 'What are they working on?', events: 'What is happening?', habits: 'What will you do every day?', goals: 'What do you want to finish?', lists: 'What is the list for?', entries: 'What is it?', people: 'Name', cats: 'Name' }
 
 export function Editor({ edit }: { edit: Edit }) {
-  const { data, date, now, setEdit, put, remove } = useStore()
+  const { data, date, now, setEdit, put, remove, setList } = useStore()
   const { kind, id } = edit
   const old = id ? (data[kind] as { id: string }[]).find((r) => r.id === id) : undefined
   const [f, setF] = useState<Record<string, string>>(() => {
-    const base: Record<string, string> = { text: '', cat: data.cats[0]?.id ?? '', person: kind === 'team' ? (data.people[0]?.id ?? '') : '', date, by: 'them', kind: 'Event', time: '', total: '5', steps: '0' }
+    const base: Record<string, string> = { text: '', cat: data.cats[0]?.id ?? '', person: kind === 'team' ? (data.people[0]?.id ?? '') : '', date, by: 'them', kind: 'Event', time: '', day: '', list: '', total: '5', steps: '0' }
     if (old) for (const [k, v] of Object.entries(old)) if (typeof v === 'string' || typeof v === 'number') base[k === 'name' ? 'text' : k] = String(v)
     return base
   })
@@ -26,16 +27,20 @@ export function Editor({ edit }: { edit: Edit }) {
     const text = f.text.trim()
     if (!text) return
     const total = Math.min(50, Math.max(1, Math.round(Number(f.total)) || 1))
+    const made = newId()
     const values: Record<ListKey, object> = {
       items: { text, cat: f.cat, person: f.person, date: f.date },
       team: { text, person: f.person, by: f.by, date: f.date },
       events: { text, kind: f.kind, date: f.date, time: f.time },
       habits: old ? { name: text } : { name: text, created: now, done: [] },
       goals: old ? { text, total, steps: Math.min(total, Number(f.steps)) } : { text, total, steps: 0, month: monthOf(date) },
+      lists: { id: id ?? made, name: text, day: f.day ? Number(f.day) : undefined },
+      entries: { text, list: f.list },
       people: { name: text },
       cats: { name: text },
     }
     put(kind, id, values[kind])
+    if (kind === 'lists' && !id) setList(made)
     close()
   }
 
@@ -78,6 +83,22 @@ export function Editor({ edit }: { edit: Edit }) {
             {field('Type', <select value={f.kind} onChange={set('kind')}><option>Event</option><option>Plan</option></select>)}
             {field('Date', when)}
             {field('Time, optional', <input type="time" value={f.time} onChange={set('time')} />)}
+          </div>
+        )}
+        {kind === 'lists' && (
+          <div className="fields">
+            {field('Day to do it', <select value={f.day} onChange={set('day')}>
+              <option value="">Any day</option>
+              {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+            </select>)}
+          </div>
+        )}
+        {kind === 'entries' && (
+          <div className="fields">
+            {field('List', <select value={f.list} onChange={set('list')}>
+              {!data.lists.some((l) => l.id === f.list) && <option value={f.list}>No list</option>}
+              {data.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>)}
           </div>
         )}
         {kind === 'goals' && (

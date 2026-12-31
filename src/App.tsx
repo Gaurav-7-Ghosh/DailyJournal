@@ -3,6 +3,7 @@ import { Editor } from './Editor'
 import { DayScreen } from './screens/Day'
 import { Habits } from './screens/Habits'
 import { Journal } from './screens/Journal'
+import { Lists } from './screens/Lists'
 import { Month } from './screens/Month'
 import { Settings } from './screens/Settings'
 import { Team } from './screens/Team'
@@ -10,8 +11,8 @@ import { useStore } from './store'
 import type { Tab } from './types'
 import { Icon } from './ui'
 
-const TABS = ['Day', 'Team', 'Habits', 'Journal', 'Month'] as const
-const SCREENS: Record<Tab, () => JSX.Element> = { Day: DayScreen, Team, Habits, Journal, Month, Settings }
+const TABS = ['Day', 'Team', 'Habits', 'Journal', 'Month', 'Lists'] as const
+const SCREENS: Record<Tab, () => JSX.Element> = { Day: DayScreen, Team, Habits, Journal, Month, Lists, Settings }
 
 export function App() {
   const { date, setDate, now, tab, setTab, toast, notSaved, edit } = useStore()

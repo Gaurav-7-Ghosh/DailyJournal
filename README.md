@@ -7,6 +7,7 @@ A daily work planner, journal and habit tracker for the iPhone. It runs in the b
 - **Habits**: daily ticks, viewed by week or month, with past months.
 - **Journal**: a page for each day, next to who to talk to.
 - **Month**: calendar of events, plans and work, and goals for the month.
+- **Lists**: things to add as you think of them, such as groceries or things to look into, then tick off in one go. A list can have a usual day, and shows on the Day tab that day.
 - **Settings**: team members, categories, colours, sync, and backup and restore.
 
 ## Run it
@@ -42,5 +43,5 @@ src/
   sync.ts     Supabase sign-in, pull and push
   store.tsx   React context: state in memory, written to IndexedDB on every change
   Editor.tsx  the add and edit sheet for every kind of record
-  screens/    Day, Team, Habits, Journal, Month, Settings
+  screens/    Day, Team, Habits, Journal, Month, Lists, Settings
 ```

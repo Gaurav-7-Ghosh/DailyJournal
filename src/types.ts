@@ -8,6 +8,10 @@ export interface TeamItem { id: string; text: string; person: string; by: 'them'
 export interface CalEvent { id: string; text: string; kind: 'Event' | 'Plan'; date: string; time: string }
 export interface Habit { id: string; name: string; created: string; done: string[] }
 export interface Goal { id: string; text: string; month: string; steps: number; total: number }
+/** A running list, such as groceries. `day` (0 = Monday) is when it gets done, if it has a usual day. */
+export interface List extends Named { day?: number }
+/** Something on a list. `done` is the day it was ticked off. */
+export interface Entry { id: string; text: string; list: string; done?: string }
 
 export interface Data {
   items: Item[]
@@ -15,12 +19,14 @@ export interface Data {
   events: CalEvent[]
   habits: Habit[]
   goals: Goal[]
+  lists: List[]
+  entries: Entry[]
   notes: Record<string, string>
   people: Named[]
   cats: Named[]
   colors: Colors
 }
-export type ListKey = 'items' | 'team' | 'events' | 'habits' | 'goals' | 'people' | 'cats'
-export type Tab = 'Day' | 'Team' | 'Habits' | 'Journal' | 'Month' | 'Settings'
+export type ListKey = 'items' | 'team' | 'events' | 'habits' | 'goals' | 'lists' | 'entries' | 'people' | 'cats'
+export type Tab = 'Day' | 'Team' | 'Habits' | 'Journal' | 'Month' | 'Lists' | 'Settings'
 /** The add or edit sheet. With no `id` it adds. */
 export interface Edit { kind: ListKey; id?: string }

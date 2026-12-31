@@ -71,10 +71,16 @@ const item = (id, text) => ({ id, text, cat: 'infra', person: '', date: '2027-01
 const tick = (d, id, day) => d.change({ habits: d.data.habits.map((h) => (h.id === id ? { ...h, done: [...h.done, day] } : h)) })
 
 test('records go apart and back together', () => {
-  const d = { ...starter('2027-01-06'), items: [item('a', 'x')], notes: { '2027-01-06': 'hi' } }
+  const d = { ...starter('2027-01-06'), items: [item('a', 'x')], notes: { '2027-01-06': 'hi' }, entries: [{ id: 'e', text: 'Milk', list: 'groceries' }] }
   d.habits[0].done = ['2027-01-05', '2027-01-06']
   assert.deepEqual(unflatten(flatten(d)), d)
   assert.deepEqual(readBackup(backupText(d)), d)
+})
+
+test('backups from before lists still restore', () => {
+  const { lists, entries, ...old } = starter('2027-01-06')
+  assert.deepEqual(readBackup(JSON.stringify({ app: 'work-journal', version: 1, data: old })), { ...old, lists, entries })
+  assert.throws(() => readBackup(JSON.stringify({ app: 'work-journal', version: 2, data: old })))
 })
 
 test('a fresh device takes over what the first one has, deletions included', () => {

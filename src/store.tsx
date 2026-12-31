@@ -5,7 +5,7 @@ import { today } from './dates'
 import { allDirty, applyRows, markSending, markSent, toRows, track, type Track } from './records'
 import { checkProject, connect, SignedOut, signIn, type Account } from './sync'
 import { applyTheme } from './theme'
-import type { Data, Edit, ListKey, Tab } from './types'
+import type { Data, Edit, Entry, ListKey, Tab } from './types'
 
 interface Toast { text: string; undo: () => void }
 interface SyncInfo { account: Account | null; busy: boolean; error: string; waiting: number }
@@ -16,12 +16,18 @@ interface Store {
   setDate: (d: string) => void
   tab: Tab
   setTab: (t: Tab) => void
+  /** The list open on the Lists tab. */
+  list: string
+  setList: (id: string) => void
   edit: Edit | null
   setEdit: (e: Edit | null) => void
   update: <K extends keyof Data>(key: K, fn: (v: Data[K]) => Data[K]) => void
   /** Changes one record, or adds it when `id` is missing. */
   put: (key: ListKey, id: string | undefined, values: object) => void
+  /** Deleting a list deletes what is on it too. */
   remove: (key: ListKey, id: string, label: string) => void
+  /** Takes ticked-off things off a list. */
+  clearDone: (entries: Entry[]) => void
   replaceAll: (d: Data) => void
   toast: Toast | null
   notSaved: boolean
@@ -45,6 +51,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(() => today())
   const [date, setDate] = useState(now)
   const [tab, setTabState] = useState<Tab>('Day')
+  const [list, setList] = useState('')
   const [edit, setEdit] = useState<Edit | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
 
@@ -163,6 +170,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         show()
         // Starter data carries no change time, so anything from another device wins over it.
         if (!saved.habits) void write({ ...first, track: tracked.current })
+        else if (!saved.lists) {
+          // First run since lists were added. The older version skipped other devices' lists, so pull everything once more.
+          if (account.current) account.current = { ...account.current, cursor: undefined }
+          void write({ lists: first.lists, entries: first.entries, account: account.current })
+        }
         navigator.storage?.persist?.().catch(() => {})
       },
       () => {
@@ -221,9 +233,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const store = useMemo<Store | null>(() => {
     if (!data) return null
     const update: Store['update'] = (key, fn) => commit({ [key]: fn(latest.current![key]) } as Partial<Data>)
-    const list = (key: ListKey, fn: (v: { id: string }[]) => { id: string }[]) => commit({ [key]: fn(latest.current![key]) } as Partial<Data>)
+    const change = (key: ListKey, fn: (v: { id: string }[]) => { id: string }[]) => commit({ [key]: fn(latest.current![key]) } as Partial<Data>)
     return {
-      data, now, date, setDate, tab, edit, setEdit, toast, notSaved, update, sync: info, syncNow,
+      data, now, date, setDate, tab, list, setList, edit, setEdit, toast, notSaved, update, sync: info, syncNow,
       startSync: async (url, key, email, password) => {
         const next = await signIn(checkProject(url, key), email.trim(), password)
         const was = account.current
@@ -243,16 +255,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setTabState(t)
         window.scrollTo(0, 0)
       },
-      put: (key, id, values) => list(key, (v) => (id ? v.map((r) => (r.id === id ? { ...r, ...values } : r)) : [...v, { id: newId(), ...values }])),
+      put: (key, id, values) => change(key, (v) => (id ? v.map((r) => (r.id === id ? { ...r, ...values } : r)) : [...v, { id: newId(), ...values }])),
       remove: (key, id, label) => {
         const at = latest.current![key].findIndex((r) => r.id === id)
         if (at < 0) return
         const gone = latest.current![key][at]
-        list(key, (v) => v.filter((r) => r.id !== id))
+        const inside = key === 'lists' ? latest.current!.entries.filter((e) => e.list === id) : []
+        const rest = latest.current![key].filter((r) => r.id !== id)
+        commit({ [key]: rest, ...(inside.length && { entries: latest.current!.entries.filter((e) => e.list !== id) }) } as Partial<Data>)
         setToast({
           text: `Deleted “${label}”`,
           undo: () => {
-            list(key, (v) => [...v.slice(0, at), gone, ...v.slice(at)])
+            const v = latest.current![key]
+            commit({ [key]: [...v.slice(0, at), gone, ...v.slice(at)], ...(inside.length && { entries: [...inside, ...latest.current!.entries] }) } as Partial<Data>)
+            setToast(null)
+          },
+        })
+      },
+      clearDone: (gone) => {
+        const ids = new Set(gone.map((e) => e.id))
+        update('entries', (v) => v.filter((e) => !ids.has(e.id)))
+        setToast({
+          text: `Cleared ${gone.length} done`,
+          undo: () => {
+            update('entries', (v) => [...gone, ...v])
             setToast(null)
           },
         })
@@ -262,7 +288,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setToast(null)
       },
     }
-  }, [data, now, date, tab, edit, toast, notSaved, info, commit, write, show, syncNow])
+  }, [data, now, date, tab, list, edit, toast, notSaved, info, commit, write, show, syncNow])
 
   return store && <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }

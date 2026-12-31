@@ -15,7 +15,7 @@ export interface Track {
 const copy = (t: Track): Track => ({ times: { ...t.times }, dirty: { ...t.dirty }, seen: { ...t.seen } })
 export interface Row { store: string; id: string; data: unknown; deleted: boolean; modified: number; synced_at?: string }
 
-const LISTS: ListKey[] = ['items', 'team', 'events', 'habits', 'goals', 'people', 'cats']
+const LISTS: ListKey[] = ['items', 'team', 'events', 'habits', 'goals', 'lists', 'entries', 'people', 'cats']
 
 export function flatten(d: Data): Records {
   const out: Records = new Map()
@@ -34,7 +34,7 @@ export function flatten(d: Data): Records {
 
 /** Puts records back together, keeping the order things already have on this device. */
 export function unflatten(records: Records): Data {
-  const d: Data = { items: [], team: [], events: [], habits: [], goals: [], people: [], cats: [], notes: {}, colors: {} }
+  const d: Data = { items: [], team: [], events: [], habits: [], goals: [], lists: [], entries: [], people: [], cats: [], notes: {}, colors: {} }
   const ticks = new Map<string, string[]>()
   for (const [key, value] of records) {
     const at = key.indexOf('/')

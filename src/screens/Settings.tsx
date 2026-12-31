@@ -177,7 +177,7 @@ function Backup() {
       </div>
       {found && (
         <div className="confirm" role="alert">
-          <p>This backup has {found.items.length} work items, {found.team.length} team items, {found.habits.length} habits and {Object.keys(found.notes).length} journal days. Restoring it replaces everything in the app now{sync.account?.auth ? ', on all your synced devices' : ''}.</p>
+          <p>This backup has {found.items.length} work items, {found.team.length} team items, {found.habits.length} habits, {found.entries.length} list items and {Object.keys(found.notes).length} journal days. Restoring it replaces everything in the app now{sync.account?.auth ? ', on all your synced devices' : ''}.</p>
           <div className="bar">
             <button type="button" className="btn" onClick={() => { replaceAll(found); setFound(null); setMessage('Backup restored.') }}>Replace everything</button>
             <button type="button" className="plain" onClick={() => setFound(null)}>Cancel</button>

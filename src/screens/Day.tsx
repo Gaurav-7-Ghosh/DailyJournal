@@ -1,17 +1,22 @@
 import { useState } from 'react'
-import { short } from '../dates'
+import { short, weekday } from '../dates'
 import { useStore } from '../store'
 import type { Item } from '../types'
-import { Empty, TickRow } from '../ui'
+import { Empty, Icon, TickRow } from '../ui'
 
 export function DayScreen() {
-  const { data, date, put, setEdit } = useStore()
+  const { data, date, now, put, setEdit, setTab, setList } = useStore()
   const [cat, setCat] = useState('')
   const filter = data.cats.some((c) => c.id === cat) ? cat : ''
   const shown = data.items.filter((i) => !filter || i.cat === filter)
   // Unfinished work carries over until it is ticked off.
   const pending = shown.filter((i) => !i.done && i.date <= date).sort((a, b) => a.date.localeCompare(b.date))
   const finished = shown.filter((i) => i.done === date)
+  // Lists that get done on this weekday, while something is still open on them.
+  const lists = data.lists
+    .filter((l) => l.day === weekday(date) && date >= now)
+    .map((l) => ({ ...l, left: data.entries.filter((e) => e.list === l.id && !e.done).length }))
+    .filter((l) => l.left)
   const row = (i: Item) => {
     const who = data.people.find((p) => p.id === i.person)?.name
     const parts = [data.cats.find((c) => c.id === i.cat)?.name ?? 'No category', who && 'with ' + who, !i.done && i.date < date && 'from ' + short(i.date, date)]
@@ -26,6 +31,12 @@ export function DayScreen() {
         </select>
         <button type="button" className="btn" onClick={() => setEdit({ kind: 'items' })}>Add</button>
       </div>
+      {lists.map((l) => (
+        <button key={l.id} type="button" className="listday" onClick={() => { setList(l.id); setTab('Lists') }}>
+          <span><b>{l.name}</b>{l.left} on the list</span>
+          <Icon name="right" />
+        </button>
+      ))}
       <section>
         <h2 className="ruled">Pending<span>{pending.length}</span></h2>
         {pending.map(row)}

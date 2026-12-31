@@ -1,19 +1,23 @@
 import { isHex, ROLES } from './theme.ts'
-import type { Data } from './types'
+import type { Data, List } from './types'
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+
+/** The same ids on every device, so two devices that both start with these don't end up with two of each. */
+export const starterLists = (): List[] => [{ id: 'groceries', name: 'Groceries', day: 5 }, { id: 'look-into', name: 'To look into' }]
 
 /** What a new phone starts with. No sample tasks: names and work are for the person to add. */
 export function starter(today: string): Data {
   const named = (names: string[]) => names.map((name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), name }))
   return {
     items: [], team: [], events: [], goals: [], notes: {}, people: [], colors: {},
+    lists: starterLists(), entries: [],
     cats: named(['Infra', 'Code', 'Reviews', 'Docs']),
     habits: named(['Piano practice', 'Language learning', 'Theory']).map((h) => ({ ...h, created: today, done: [] })),
   }
 }
 
-export const backupText = (data: Data) => JSON.stringify({ app: 'work-journal', version: 1, data }, null, 1)
+export const backupText = (data: Data) => JSON.stringify({ app: 'work-journal', version: 2, data }, null, 1)
 
 const str = (v: unknown): v is string => typeof v === 'string'
 const day = (v: unknown) => str(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
@@ -25,6 +29,8 @@ const CHECK: Record<string, (r: Rec) => boolean> = {
   events: (r) => str(r.text) && (r.kind === 'Event' || r.kind === 'Plan') && day(r.date) && str(r.time) && /^(\d\d:\d\d)?$/.test(r.time),
   habits: (r) => str(r.name) && day(r.created) && Array.isArray(r.done) && r.done.every(day),
   goals: (r) => str(r.text) && str(r.month) && /^\d{4}-\d{2}$/.test(r.month) && Number.isInteger(r.steps) && Number.isInteger(r.total) && (r.total as number) > 0 && (r.total as number) <= 50,
+  lists: (r) => str(r.name) && (r.day === undefined || (Number.isInteger(r.day) && (r.day as number) >= 0 && (r.day as number) <= 6)),
+  entries: (r) => str(r.text) && str(r.list) && optDay(r.done),
   people: (r) => str(r.name),
   cats: (r) => str(r.name),
 }
@@ -44,7 +50,8 @@ export function validRecord(store: string, id: string, data: unknown): boolean {
 export function readBackup(text: string): Data {
   const file = JSON.parse(text)
   const d = file?.data
-  if (file?.app !== 'work-journal' || file.version !== 1 || typeof d !== 'object' || !d) throw new Error('not a backup')
+  if (file?.app !== 'work-journal' || (file.version !== 1 && file.version !== 2) || typeof d !== 'object' || !d) throw new Error('not a backup')
+  if (file.version === 1) Object.assign(d, { lists: starterLists(), entries: [] }) // from before lists
   const out: Rec = {}
   for (const [key, ok] of Object.entries(CHECK)) {
     if (!Array.isArray(d[key]) || !d[key].every((r: Rec) => r && str(r.id) && ok(r))) throw new Error('bad ' + key)

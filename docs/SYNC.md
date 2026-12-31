@@ -1,6 +1,6 @@
 # Sync between devices (Supabase, free tier)
 
-Sync is optional. Without it, everything stays on each device. With it, your phone and Mac share the same work items, team items, habits, journal, events, goals, names and colours, and there is a copy outside the phone.
+Sync is optional. Without it, everything stays on each device. With it, your phone and Mac share the same work items, team items, habits, journal, events, goals, lists, names and colours, and there is a copy outside the phone.
 
 ## If you already sync PersonalHealthTracker
 
