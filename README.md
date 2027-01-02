@@ -2,7 +2,7 @@
 
 A daily work planner, journal and habit tracker for the iPhone. It runs in the browser, installs to the Home Screen and works offline. Everything is stored on the device in IndexedDB. Optional [sync](docs/SYNC.md) keeps your devices in step through your own free Supabase project; without it, nothing you enter leaves the device.
 
-- **Day**: pending work by category and who to talk to. Unfinished items carry over, and ticking one moves it to Accomplished.
+- **Day**: pending work by category and who to talk to. Unfinished items carry over, and ticking one moves it to Accomplished. Errands and other things that aren't work go under Miscellaneous.
 - **Team**: what each team member is working on, and who owes the next update.
 - **Habits**: daily ticks, viewed by week or month, with past months.
 - **Journal**: a page for each day, next to who to talk to.

@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 const PATHS = {
   Day: 'M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5',
@@ -36,6 +36,25 @@ export function TickRow(p: { done: boolean; onTick: () => void; text: string; su
         {p.sub && <span className="sub">{p.sub}</span>}
       </button>
     </div>
+  )
+}
+
+/** A box to type something and add it, then the next one. */
+export function QuickAdd({ to, button, onAdd }: { to: string; button?: string; onAdd: (text: string) => void }) {
+  const [text, setText] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  function add(e: FormEvent) {
+    e.preventDefault()
+    input.current?.focus() // keeps the keyboard up for the next one
+    if (!text.trim()) return
+    onAdd(text.trim())
+    setText('')
+  }
+  return (
+    <form className="quick" onSubmit={add}>
+      <input ref={input} aria-label={'Add to ' + to} placeholder="Add something" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} autoComplete="off" enterKeyHint="done" />
+      <button type="submit" className="btn" aria-label={button}>Add</button>
+    </form>
   )
 }
 

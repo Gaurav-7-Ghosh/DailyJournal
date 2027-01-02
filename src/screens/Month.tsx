@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { clock, dayNum, DAYS, daysIn, monthName, monthOf, shiftMonth, short, weekday } from '../dates'
 import { useStore } from '../store'
-import type { Edit } from '../types'
+import { MISC, type Edit } from '../types'
 import { DayHeads, Empty, Icon, Pager } from '../ui'
 
 type Kind = 'Event' | 'Plan' | 'Work'
@@ -15,6 +15,8 @@ export function Month() {
   const all: Entry[] = [
     ...data.events.map((e): Entry => ({ id: e.id, date: e.date, kind: e.kind, text: e.text, sub: e.kind + (e.time ? ', ' + clock(e.time) : ''), order: e.time || 'y', edit: { kind: 'events', id: e.id } })),
     ...data.items.filter((i) => !i.done).map((i): Entry => {
+      // Errands aren't work, so they go with the plans.
+      if (i.cat === MISC) return { id: i.id, date: i.date, kind: 'Plan', text: i.text, sub: 'Miscellaneous', order: 'z', edit: { kind: 'items', id: i.id } }
       const who = data.people.find((p) => p.id === i.person)?.name
       return { id: i.id, date: i.date, kind: 'Work', text: i.text, sub: [data.cats.find((c) => c.id === i.cat)?.name ?? 'Work', who && 'with ' + who].filter(Boolean).join(', '), order: 'z', edit: { kind: 'items', id: i.id } }
     }),

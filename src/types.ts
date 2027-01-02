@@ -1,7 +1,9 @@
 import type { Colors } from './theme'
 
 export interface Named { id: string; name: string }
-/** A work item. `done` is the day it was ticked off. */
+/** The `cat` of errands and other things that aren't work. Not in `cats`, so older versions show these as "No category". */
+export const MISC = 'miscellaneous'
+/** A work item, or something miscellaneous. `done` is the day it was ticked off. */
 export interface Item { id: string; text: string; cat: string; person: string; date: string; done?: string }
 /** A task a team member has. `by` says who gives the update, `date` when it is due. */
 export interface TeamItem { id: string; text: string; person: string; by: 'them' | 'me'; date: string; done?: string }

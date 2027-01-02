@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { newId } from './data'
 import { DAYS, monthName, monthOf } from './dates'
 import { useStore } from './store'
-import type { Edit, ListKey } from './types'
+import { MISC, type Edit, type ListKey } from './types'
 import { Icon } from './ui'
 
 const NAMES: Record<ListKey, string> = { items: 'work item', team: 'team item', events: 'event or plan', habits: 'habit', goals: 'goal', lists: 'list', entries: 'list item', people: 'team member', cats: 'category' }
@@ -20,6 +20,8 @@ export function Editor({ edit }: { edit: Edit }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => ref.current?.showModal(), [])
   const close = () => setEdit(null)
+  const misc = kind === 'items' && f.cat === MISC
+  const title = (id ? 'Edit ' : 'Add ') + (misc ? 'miscellaneous' : NAMES[kind])
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
 
   function submit(e: FormEvent) {
@@ -29,7 +31,7 @@ export function Editor({ edit }: { edit: Edit }) {
     const total = Math.min(50, Math.max(1, Math.round(Number(f.total)) || 1))
     const made = newId()
     const values: Record<ListKey, object> = {
-      items: { text, cat: f.cat, person: f.person, date: f.date },
+      items: { text, cat: f.cat, person: f.cat === MISC ? '' : f.person, date: f.date },
       team: { text, person: f.person, by: f.by, date: f.date },
       events: { text, kind: f.kind, date: f.date, time: f.time },
       habits: old ? { name: text } : { name: text, created: now, done: [] },
@@ -54,20 +56,21 @@ export function Editor({ edit }: { edit: Edit }) {
   const when = <input type="date" value={f.date} onChange={set('date')} required />
 
   return (
-    <dialog ref={ref} onClose={close} aria-label={(id ? 'Edit ' : 'Add ') + NAMES[kind]}>
+    <dialog ref={ref} onClose={close} aria-label={title}>
       <form onSubmit={submit}>
         <div className="titlebar">
-          <h2>{(id ? 'Edit ' : 'Add ') + NAMES[kind]}</h2>
+          <h2>{title}</h2>
           <button type="button" className="square" aria-label="Close" onClick={close}><Icon name="close" /></button>
         </div>
         <input className="wide" aria-label={NAMES[kind]} placeholder={HINTS[kind]} value={f.text} onChange={set('text')} required maxLength={300} autoFocus autoComplete="off" />
         {kind === 'items' && (
           <div className="fields">
             {field('Category', <select value={f.cat} onChange={set('cat')}>
-              {!data.cats.some((c) => c.id === f.cat) && <option value={f.cat}>No category</option>}
+              {!misc && !data.cats.some((c) => c.id === f.cat) && <option value={f.cat}>No category</option>}
               {data.cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value={MISC}>Miscellaneous</option>
             </select>)}
-            {field('Talk to', person(true))}
+            {!misc && field('Talk to', person(true))}
             {field('Date', when)}
           </div>
         )}
