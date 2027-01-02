@@ -31,8 +31,9 @@ export function Team() {
           <option value="them">Owed to me</option>
           <option value="me">I owe</option>
         </select>
-        <button type="button" className="btn" disabled={!data.people.length} onClick={() => setEdit({ kind: 'team' })}>Add</button>
+        <button type="button" className="btn" disabled={!data.people.length} onClick={() => setEdit({ kind: 'team' })}>Add item</button>
       </div>
+      <button type="button" className="plain newmember" onClick={() => setEdit({ kind: 'people' })}>Add team member</button>
       {groups.map((g) => (
         <section key={g.id}>
           <h2 className="ruled person">{g.name}</h2>

@@ -71,7 +71,11 @@ await step('03 delete and undo', async () => {
 })
 await step('04 team', async () => {
   await tab('Team')
-  await button('Add').click()
+  await button('Add team member').click()
+  await page.getByPlaceholder('Name').fill('Ravi')
+  await save()
+  await page.getByRole('heading', { name: 'Ravi' }).waitFor()
+  await button('Add item').click()
   await page.getByPlaceholder('What are they working on?').fill('Migrate the CI runners')
   await page.getByLabel('Assigned to').selectOption({ label: 'Daniel' })
   await save()

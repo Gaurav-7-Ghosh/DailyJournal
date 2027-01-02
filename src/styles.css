@@ -51,6 +51,7 @@ input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(-
 .ruled { display: flex; justify-content: space-between; padding-bottom: 8px; border-bottom: 2px solid; }
 .ruled.person { font-size: 24px; }
 .accomplished { color: var(--doneText); }
+.newmember { width: 100%; margin-top: -16px; text-align: center; }
 .bar + .ruled { margin-top: 18px; }
 .text { display: block; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
 .sub { display: block; font-size: 14px; line-height: 1.4; color: var(--muted); }
